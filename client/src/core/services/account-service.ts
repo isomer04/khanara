@@ -45,8 +45,10 @@ export class AccountService {
             next: (user) => {
               this.setCurrentUser(user);
             },
-            error: () => {
-              this.logout();
+            // Only a rejected session ends the login; a network blip, 429 or cold start
+            // must not. The next tick tries again.
+            error: (error) => {
+              if (error?.status === 401) this.logout();
             },
           });
       },

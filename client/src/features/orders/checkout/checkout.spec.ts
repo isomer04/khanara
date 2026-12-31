@@ -565,4 +565,20 @@ describe('Checkout', () => {
       );
     });
   });
+
+  it('lets the customer change or remove cart items', () => {
+    fixture.detectChanges();
+    const button = (label: string) =>
+      fixture.nativeElement.querySelector(`button[aria-label^="${label}"]`) as HTMLButtonElement;
+    button('Add one').click();
+    expect(mockCartService.updateQuantity).toHaveBeenCalled();
+    button('Remove all').click();
+    expect(mockCartService.removeItem).toHaveBeenCalled();
+  });
+
+  it('updates cart prices from the current menu and says so', () => {
+    mockCartService.updatePrices.mockReturnValue(true);
+    fixture.detectChanges();
+    expect(mockToastService.info).toHaveBeenCalled();
+  });
 });

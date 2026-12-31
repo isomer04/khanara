@@ -37,7 +37,8 @@ public class CookRepository(AppDbContext context) : ICookRepository
         if (!string.IsNullOrWhiteSpace(cookParams.Zip))
             query = query.Where(c => c.ServiceZipCodes.Contains(cookParams.Zip));
 
-        var projected = query.Select(c => new CookProfileDto
+        // Paging needs a fixed order; without one PostgreSQL may repeat or skip rows between pages
+        var projected = query.OrderBy(c => c.Id).Select(c => new CookProfileDto
         {
             Id = c.Id,
             AppUserId = c.AppUserId,
@@ -78,7 +79,14 @@ public class CookRepository(AppDbContext context) : ICookRepository
 
     public void AddCookProfile(CookProfile profile) => context.CookProfiles.Add(profile);
 
-    public void Update(CookProfile profile) => context.Entry(profile).State = EntityState.Modified;
+    public void Update(CookProfile profile)
+    {
+        var entry = context.Entry(profile);
+        entry.State = EntityState.Modified;
+        // Owned by IncrementReviewStatsAsync: saving the values read earlier would undo a new review
+        entry.Property(c => c.AverageRating).IsModified = false;
+        entry.Property(c => c.ReviewCount).IsModified = false;
+    }
 
     public async Task IncrementReviewStatsAsync(int cookProfileId, decimal newRating)
     {

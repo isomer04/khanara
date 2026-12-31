@@ -119,6 +119,7 @@ export function createMockCartService(overrides?: Partial<any>) {
     addItem: vi.fn(),
     removeItem: vi.fn(),
     updateQuantity: vi.fn(),
+    updatePrices: vi.fn().mockReturnValue(false),
     clear: vi.fn(),
     ...overrides,
   };

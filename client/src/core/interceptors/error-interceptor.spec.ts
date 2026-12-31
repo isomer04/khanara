@@ -135,4 +135,10 @@ describe('errorInterceptor', () => {
       .flush(null, { status: 503, statusText: 'Service Unavailable' });
     expect(mockToast.error).toHaveBeenCalledWith('Something unexpected went wrong');
   });
+
+  it('shows the server message on 409', () => {
+    get();
+    httpTesting.expectOne('/api/test').flush('Please try again.', { status: 409, statusText: 'Conflict' });
+    expect(mockToast.error).toHaveBeenCalledWith('Please try again.');
+  });
 });

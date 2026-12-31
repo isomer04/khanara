@@ -42,10 +42,18 @@ public class PaymentsController(
 
         var (sessionId, sessionUrl) = await stripe.CreateCheckoutSessionAsync(order);
 
-        order.StripeSessionId = sessionId;
-        order.UpdatedAt = DateTime.UtcNow;
-        if (!await uow.Complete())
-            return BadRequest("Failed to persist checkout session");
+        // Only one session may belong to an order: the webhook finds the order by session id,
+        // so paying through an overwritten session would take money for no order.
+        var stored = await context.Orders
+            .Where(o => o.Id == order.Id && o.StripeSessionId == null && o.Status == OrderStatus.Pending)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.StripeSessionId, sessionId)
+                .SetProperty(o => o.UpdatedAt, DateTime.UtcNow));
+        if (stored == 0)
+        {
+            await stripe.ExpireCheckoutSessionAsync(sessionId);
+            return Conflict("A checkout session already exists for this order, or it was cancelled");
+        }
 
         return Ok(new CheckoutSessionResponseDto { SessionUrl = sessionUrl });
     }
@@ -217,6 +225,16 @@ public class PaymentsController(
     {
         var charge = stripeEvent.Data.Object as Charge;
         if (charge == null) return;
+
+        // Without this, a null id would match any order that has no payment intent
+        if (string.IsNullOrEmpty(charge.PaymentIntentId)) return;
+
+        // Stripe sends charge.refunded for partial refunds too
+        if (charge.AmountRefunded < charge.Amount)
+        {
+            logger.LogInformation("Partial refund on payment intent {PaymentIntentId}; payment status unchanged", charge.PaymentIntentId);
+            return;
+        }
 
         var order = await context.Orders
             .FirstOrDefaultAsync(o => o.StripePaymentIntentId == charge.PaymentIntentId);

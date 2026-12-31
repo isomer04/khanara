@@ -207,6 +207,7 @@ public class OrdersController(
         if (isCook && !CookCancellableStatuses.Contains(order.Status))
             return BadRequest($"Cannot cancel an order with status {order.Status}");
 
+        var oldStatus = order.Status;
         order.Status = OrderStatus.Cancelled;
         order.CancellationReason = dto.Reason;
         order.UpdatedAt = DateTime.UtcNow;
@@ -220,6 +221,8 @@ public class OrdersController(
         // Commit the cancellation first so the DB is always consistent regardless of what Stripe does.
         if (!await uow.Complete()) return BadRequest("Failed to cancel order");
 
+        await notificationService.BroadcastStatusChange(id, oldStatus, OrderStatus.Cancelled, order.UpdatedAt);
+
         if (order.PaymentMethod == PaymentMethod.Stripe && order.PaymentStatus == PaymentStatus.Paid && !string.IsNullOrEmpty(order.StripePaymentIntentId))
         {
             try
@@ -232,11 +235,16 @@ public class OrdersController(
             }
             catch (StripeException ex)
             {
-                // Cancellation is already committed. Stripe refund failed but the order is cancelled.
-                // The idempotency key ensures a manual retry will not double-refund.
+                // Cancellation is already committed. The order stays Cancelled + Paid, which
+                // AbandonedOrderCleanupJob looks for and retries with the same idempotency key.
                 logger.LogWarning(ex, "Stripe refund failed for order {OrderId} (payment intent {PaymentIntentId})",
                     order.Id, order.StripePaymentIntentId);
-                return BadRequest($"Order cancelled but Stripe refund failed: {ex.Message}");
+                return BadRequest("Your order was cancelled, but the refund didn't go through yet. We'll retry it automatically.");
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The charge.refunded webhook recorded this refund first
+                logger.LogInformation("Refund for order {OrderId} was already recorded", order.Id);
             }
         }
 

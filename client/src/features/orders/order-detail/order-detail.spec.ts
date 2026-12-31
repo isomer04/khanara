@@ -501,7 +501,7 @@ describe('OrderDetail', () => {
   describe('permissions', () => {
     it('should identify cook users correctly', () => {
       Object.defineProperty(mockAccountService, 'currentUser', {
-        get: () => signal(buildUser({ roles: ['Cook'] })),
+        get: () => signal(buildUser({ id: 'the-cook', roles: ['Cook'] })),
         configurable: true,
       });
 
@@ -832,5 +832,27 @@ describe('OrderDetail', () => {
 
       expect(mockOrderHubService.leaveOrder).toHaveBeenCalledWith(1);
     });
+  });
+
+  it.each([400, 409])('reloads the order when a cancel is answered with %i', (status) => {
+    mockOrderService.getOrder.mockReturnValue(of(buildOrder({ id: 1, status: OrderStatus.Pending })));
+    mockOrderService.cancelOrder.mockReturnValue(throwError(() => ({ status })));
+    fixture.detectChanges();
+    mockOrderService.getOrder.mockReturnValue(of(buildOrder({ id: 1, status: OrderStatus.Cancelled })));
+    component.cancelReason.set('Changed my mind');
+
+    component.cancelOrder();
+
+    expect(component.order()!.status).toBe(OrderStatus.Cancelled);
+    expect(mockToastService.error).not.toHaveBeenCalled(); // the interceptor shows the reason
+  });
+
+  it('treats a cook who placed the order as the customer', () => {
+    Object.defineProperty(mockAccountService, 'currentUser', {
+      get: () => signal(buildUser({ id: 'cook-as-eater', roles: ['Cook'] })),
+      configurable: true,
+    });
+    component.order.set(buildOrder({ eaterUserId: 'cook-as-eater' }));
+    expect(component.isCook).toBe(false);
   });
 });

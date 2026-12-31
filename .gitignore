@@ -1,0 +1,30 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+appsettings.*.local.json
+*.pem
+*.key
+client/ssl/
+
+# .NET
+bin/
+obj/
+TestResults/
+publish/
+*.user
+.vs/
+
+# Angular / Node
+node_modules/
+client/.angular/
+client/dist/
+client/coverage/
+
+# Local-only notes
+_dev-docs/
+
+# OS
+.DS_Store
+Thumbs.db

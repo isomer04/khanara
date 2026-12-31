@@ -171,4 +171,11 @@ describe('CartService', () => {
     expect(reloadedService.total()).toBe(40);
     expect(reloadedService.cookProfileId()).toBe(1);
   });
+
+  it('updatePrices applies current menu prices and reports a change', () => {
+    service.addItem(1, { dishId: 1, dishName: 'A', price: 5, quantity: 2 });
+    expect(service.updatePrices([{ id: 1, price: 7 }])).toBe(true);
+    expect(service.total()).toBe(14);
+    expect(service.updatePrices([{ id: 1, price: 7 }])).toBe(false);
+  });
 });

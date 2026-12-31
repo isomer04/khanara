@@ -55,6 +55,10 @@ export class Checkout implements OnInit {
         next: cook => {
           this.kitchenName.set(cook.kitchenName);
           this.serviceZipCodes.set(cook.serviceZipCodes);
+          // The order is charged at today's price, not the one saved in the cart
+          if (this.cartService.updatePrices(cook.dishes)) {
+            this.toast.info('Some prices changed since you added them. Your total is up to date.');
+          }
         },
         error: () => this.toast.error("Couldn't load delivery options. Pickup is still available."),
       });

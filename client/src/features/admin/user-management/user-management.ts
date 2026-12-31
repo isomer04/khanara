@@ -12,7 +12,7 @@ export class UserManagement {
   @ViewChild('rolesModal') rolesModal!: ElementRef<HTMLDialogElement>;
   private adminService = inject(AdminService);
   protected users = signal<User[]>([]);
-  protected availableRoles = ['Member', 'Moderator', 'Admin'];
+  protected availableRoles = ['Eater', 'Moderator', 'Admin'];
   protected selectedUser: User | null = null
 
   ngOnInit(): void {
@@ -26,7 +26,8 @@ export class UserManagement {
   }
 
   openRolesModal(user: User){
-    this.selectedUser = user;
+    // A copy, so closing without saving leaves the table as it was
+    this.selectedUser = { ...user, roles: [...user.roles] };
     this.rolesModal.nativeElement.showModal();
   }
 

@@ -2,6 +2,7 @@ using Khanara.API.Data;
 using Khanara.API.Entities;
 using Khanara.API.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using StripeException = Stripe.StripeException;
 
 namespace Khanara.API.Services;
 
@@ -9,6 +10,7 @@ namespace Khanara.API.Services;
 /// Cancels Stripe orders whose payment was never completed and restores their portions.
 /// Stripe Checkout Sessions expire after 24 hours on their own, but we cancel
 /// earlier so portions are freed up for other customers the same day.
+/// Also retries refunds that Stripe rejected when a paid order was cancelled.
 /// Safe to run repeatedly: already-cancelled orders no longer match.
 /// Triggered by <see cref="AbandonedOrderCleanupService"/> (in-process timer) or by
 /// Cloud Scheduler through JobsController.
@@ -24,6 +26,53 @@ public class AbandonedOrderCleanupJob(
 
     /// <returns>The number of orders cancelled.</returns>
     public async Task<int> RunAsync(CancellationToken ct)
+    {
+        var cancelled = await CancelAbandonedOrdersAsync(ct);
+        await RetryFailedRefundsAsync(ct);
+        return cancelled;
+    }
+
+    // OrdersController commits a cancellation before asking Stripe for the refund, so a
+    // Stripe error leaves the order Cancelled + Paid. Without this the money never goes back.
+    private async Task RetryFailedRefundsAsync(CancellationToken ct)
+    {
+        var unrefunded = await context.Orders
+            .AsNoTracking()
+            .Where(o => o.PaymentMethod == PaymentMethod.Stripe
+                && o.Status == OrderStatus.Cancelled
+                && o.PaymentStatus == PaymentStatus.Paid
+                && o.StripePaymentIntentId != null)
+            .Select(o => new { o.Id, o.StripePaymentIntentId })
+            .ToListAsync(ct);
+
+        foreach (var order in unrefunded)
+        {
+            string? refundId = null;
+            try
+            {
+                // Same key as OrdersController, so an overlapping request can't refund twice
+                refundId = (await stripeService.RefundOrderAsync(order.StripePaymentIntentId!, $"refund-order-{order.Id}")).Id;
+            }
+            catch (StripeException ex) when (ex.StripeError?.Code == "charge_already_refunded")
+            {
+                // Refunded earlier (for example from the Stripe dashboard): just record it
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Refund retry failed for cancelled order {OrderId}", order.Id);
+                continue;
+            }
+
+            await context.Orders
+                .Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatus.Paid)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded)
+                    .SetProperty(o => o.StripeRefundId, o => refundId ?? o.StripeRefundId)
+                    .SetProperty(o => o.UpdatedAt, DateTime.UtcNow), ct);
+        }
+    }
+
+    private async Task<int> CancelAbandonedOrdersAsync(CancellationToken ct)
     {
         var cutoff = DateTime.UtcNow - AbandonedAfter;
 

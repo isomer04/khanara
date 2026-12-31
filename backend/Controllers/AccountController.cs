@@ -121,12 +121,18 @@ public class AccountController(
         return await user.ToDto(tokenService);
     }
 
-    [Authorize]
+    // Works without a valid access token: it expires after an hour, and logging out must
+    // still end the 60-day session behind the refresh cookie (SameSite=Strict, so no CSRF).
+    [AllowAnonymous]
     [HttpPost("logout")]
     public async Task<ActionResult> Logout()
     {
+        var userId = User.Identity?.IsAuthenticated == true ? User.GetMemberId() : null;
+        var rawToken = Request.Cookies["refreshToken"];
+        var tokenHash = rawToken == null ? null : HashToken(rawToken);
+
         await userManager.Users
-            .Where(x => x.Id == User.GetMemberId())
+            .Where(x => (userId != null && x.Id == userId) || (tokenHash != null && x.RefreshToken == tokenHash))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.RefreshToken, _ => null)
                 .SetProperty(x => x.RefreshTokenExpiry, _ => null));

@@ -42,5 +42,17 @@
         </a>
       }
     </div>
+    @if (pagination(); as meta) {
+      @if (meta.totalPages > 1) {
+        <app-paginator
+          class="block mt-8"
+          [pageNumber]="pageNumber()"
+          [pageSize]="pageSize()"
+          [totalCount]="meta.totalCount"
+          [totalPages]="meta.totalPages"
+          (pageChange)="onPageChange($event)"
+        />
+      }
+    }
   }
 </div>

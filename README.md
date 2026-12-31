@@ -36,11 +36,35 @@ Khanara lets home cooks list their dishes, set daily portions, and receive order
 - **Real-time order tracking** with live status updates via SignalR
 - **In-app messaging** between customers and cooks per order
 - **Daily portion control** — automatic inventory with per-batch limits
-- **Cook profiles** with kitchen photos, service zones, and availability toggle
+- **Cook profiles** with cuisines, service zones, and ratings
 - **Reviews & ratings** with cook replies
-- **Favorites** and multi-item cart (with guest-to-auth merge)
-- **Admin panel** for user, role, and content moderation
+- **Favorites** and multi-item cart
+- **Admin panel** for viewing users and managing roles
 - **Role-based access** — `Eater`, `Cook`, `Moderator`, `Admin`
+
+---
+
+## Architecture
+
+One Cloud Run container serves the Angular app, the API and the SignalR hub.
+
+```mermaid
+flowchart LR
+  browser["Browser<br/>Angular SPA"] -->|"REST /api"| api
+  browser <-->|"SignalR /hubs/order"| hub
+  subgraph run["Cloud Run container (ASP.NET Core)"]
+    api["API controllers"] -->|"status and messages"| hub["OrderHub"]
+    api --> data["Services and EF Core"]
+    hub --> data
+  end
+  data --> db[("PostgreSQL<br/>Cloud SQL")]
+  data -->|"photos"| cloudinary["Cloudinary"]
+  data -->|"checkout and refunds<br/>(API only, not in the UI yet)"| stripe["Stripe"]
+  stripe -->|"webhook"| api
+  scheduler["Cloud Scheduler"] -->|"POST /api/jobs"| api
+```
+
+More detail in [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -141,7 +165,7 @@ Before moving to Google Cloud, the app ran at `khanara.azurewebsites.net` on **A
 khanara/
 ├── .github/workflows/    # CI: build, test, lint, Trivy scan
 ├── backend/              # ASP.NET Core API (Controllers, Data, Services, SignalR)
-│   └── Khanara.API.Tests/# xUnit tests (unit, integration, concurrency)
+│   └── Khanara.API.Tests/# xUnit tests (unit, integration)
 ├── client/               # Angular SPA (features, core, shared, types)
 ├── docs/                 # Guides, architecture decisions (adr/), implementation plans (plans/)
 ├── scripts/              # Isolated production-container smoke check

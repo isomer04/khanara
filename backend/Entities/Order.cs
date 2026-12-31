@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Khanara.API.Entities;
 
 public class Order
@@ -5,8 +7,13 @@ public class Order
     public int Id { get; set; }
     public required string EaterUserId { get; set; }
     public int CookProfileId { get; set; }
+    // Status and PaymentStatus are written by the eater, the cook, the Stripe webhook and
+    // the cleanup job. The concurrency check makes a save based on a stale read fail (409)
+    // instead of overwriting, for example, a payment that has just been confirmed.
+    [ConcurrencyCheck]
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
+    [ConcurrencyCheck]
     public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
     public FulfillmentType FulfillmentType { get; set; }
     public decimal TotalAmount { get; set; }

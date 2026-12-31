@@ -400,4 +400,12 @@ describe('Paginator', () => {
       expect(prevButton.hasAttribute('disabled')).toBe(true);
     });
   });
+
+  it('goes back to page 1 when the page size changes', () => {
+    component.pageNumber.set(3);
+    const emitted = vi.fn();
+    component.pageChange.subscribe(emitted);
+    component.onPageChange(undefined, { value: '50' } as any);
+    expect(emitted).toHaveBeenCalledWith({ pageNumber: 1, pageSize: 50 });
+  });
 });

@@ -143,7 +143,7 @@ export class OrderDetail implements OnInit, OnDestroy {
         this.order.set(updated);
         this.toast.success(`Status updated to ${OrderStatusLabels[next]}`);
       },
-      error: () => this.toast.error('Failed to update status'),
+      error: err => this.onActionFailed(err, 'Failed to update status'),
     });
   }
 
@@ -162,8 +162,15 @@ export class OrderDetail implements OnInit, OnDestroy {
         this.cancelReason.set('');
         this.toast.success('Order cancelled');
       },
-      error: () => this.toast.error('Failed to cancel order'),
+      error: err => this.onActionFailed(err, 'Failed to cancel order'),
     });
+  }
+
+  // On 400 and 409 the error interceptor has already shown the reason. The order may have
+  // changed too: someone else updated it first, or it was cancelled but the refund is late.
+  private onActionFailed(err: { status?: number } | null, fallback: string) {
+    if (err?.status === 400 || err?.status === 409) this.loadOrder();
+    else this.toast.error(fallback);
   }
 
   statusBadgeClass(status: OrderStatus): string {

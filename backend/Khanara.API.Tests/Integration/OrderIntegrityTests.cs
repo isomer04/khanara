@@ -135,6 +135,49 @@ public class OrderIntegrityTests(CustomWebApplicationFactory factory) : BaseInte
     }
 
     [Fact]
+    public async Task CancelPaidOrder_WhenWebhookRecordsTheRefundFirst_Succeeds()
+    {
+        var (order, _) = await CreateOrder(OrderStatus.Accepted, PaymentStatus.Paid);
+        order.StripePaymentIntentId = "pi_race";
+        await DbContext.SaveChangesAsync();
+        // charge.refunded arrives before the cancel request saves the refund
+        Factory.MockStripeService
+            .Setup(s => s.RefundOrderAsync("pi_race", $"refund-order-{order.Id}"))
+            .Returns(async () =>
+            {
+                await DbContext.Orders.Where(o => o.Id == order.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded));
+                return new Refund { Id = "re_race" };
+            });
+
+        var cook = await CreateAuthenticatedClient(CookEmail, Password, "Cook");
+        var response = await cook.PutAsJsonAsync($"/api/orders/{order.Id}/cancel", new CancelOrderDto { Reason = "Sold out" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated = await Reload(order.Id);
+        updated.Status.Should().Be(OrderStatus.Cancelled);
+        updated.PaymentStatus.Should().Be(PaymentStatus.Refunded);
+    }
+
+    [Fact]
+    public async Task RefundRetry_WhenStripeAlreadyRefunded_RecordsItAndStopsRetrying()
+    {
+        var (order, _) = await CreateOrder(OrderStatus.Cancelled, PaymentStatus.Paid);
+        order.StripePaymentIntentId = "pi_done";
+        await DbContext.SaveChangesAsync();
+        Factory.MockStripeService.Setup(s => s.RefundOrderAsync("pi_done", It.IsAny<string>()))
+            .ThrowsAsync(new StripeException("done") { StripeError = new StripeError { Code = "charge_already_refunded" } });
+
+        using var scope = Factory.Services.CreateScope();
+        var job = scope.ServiceProvider.GetRequiredService<AbandonedOrderCleanupJob>();
+        await job.RunAsync(CancellationToken.None);
+        await job.RunAsync(CancellationToken.None);
+
+        (await Reload(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Refunded);
+        Factory.MockStripeService.Verify(s => s.RefundOrderAsync("pi_done", It.IsAny<string>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CreateCheckoutSession_WhenAnotherRequestWins_KeepsFirstSessionAndExpiresSecond()
     {
         var (order, _) = await CreateOrder();

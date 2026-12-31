@@ -38,6 +38,8 @@ public class OrderHub(IUnitOfWork uow, OrderPresenceTracker presenceTracker) : H
     public async Task LeaveOrder(int orderId)
     {
         var userId = GetUserId();
+        if (!presenceTracker.HasJoined(orderId, Context.ConnectionId)) return;
+
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(orderId));
         presenceTracker.UserLeft(orderId, userId, Context.ConnectionId);
 

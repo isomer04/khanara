@@ -1,62 +1,59 @@
-using System.Collections.Concurrent;
-
 namespace Khanara.API.SignalR;
 
+/// <summary>
+/// Who is viewing which order, in memory (registered as a singleton). Tracked per
+/// connection, so a user with two tabs open stays online when one of them closes.
+/// </summary>
 public class OrderPresenceTracker
 {
-    // orderId → set of userIds currently viewing the order
-    private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, byte>> OrderViewers = new();
+    private readonly Lock _lock = new();
 
-    // connectionId → (orderId → userId) — enables cleanup when a connection drops unexpectedly
-    private static readonly ConcurrentDictionary<string, ConcurrentDictionary<int, string>> ConnectionOrders = new();
+    // connectionId → (orderId → userId)
+    private readonly Dictionary<string, Dictionary<int, string>> _connections = [];
 
     public void UserJoined(int orderId, string userId, string connectionId)
     {
-        OrderViewers.GetOrAdd(orderId, _ => new ConcurrentDictionary<string, byte>())
-                    .TryAdd(userId, 0);
-
-        ConnectionOrders.GetOrAdd(connectionId, _ => new ConcurrentDictionary<int, string>())
-                        .TryAdd(orderId, userId);
+        lock (_lock)
+        {
+            if (!_connections.TryGetValue(connectionId, out var orders))
+                _connections[connectionId] = orders = [];
+            orders[orderId] = userId;
+        }
     }
 
     public void UserLeft(int orderId, string userId, string connectionId)
     {
-        if (OrderViewers.TryGetValue(orderId, out var viewers))
+        lock (_lock)
         {
-            viewers.TryRemove(userId, out _);
-            if (viewers.IsEmpty) OrderViewers.TryRemove(orderId, out _);
-        }
-
-        if (ConnectionOrders.TryGetValue(connectionId, out var orders))
-        {
-            orders.TryRemove(orderId, out _);
-            if (orders.IsEmpty) ConnectionOrders.TryRemove(connectionId, out _);
+            if (!_connections.TryGetValue(connectionId, out var orders)) return;
+            orders.Remove(orderId);
+            if (orders.Count == 0) _connections.Remove(connectionId);
         }
     }
 
     /// <summary>
-    /// Removes all order-presence entries for a connection that dropped without calling LeaveOrder.
-    /// Returns the (orderId, userId) pairs that were cleaned up so callers can broadcast
-    /// updated presence to the affected order groups.
+    /// Removes a connection that dropped without calling LeaveOrder. Returns the
+    /// (orderId, userId) pairs it was viewing so callers can broadcast updated presence.
     /// </summary>
     public IReadOnlyList<(int OrderId, string UserId)> RemoveConnection(string connectionId)
     {
-        if (!ConnectionOrders.TryRemove(connectionId, out var orderMap))
-            return [];
-
-        var affected = new List<(int, string)>();
-        foreach (var (orderId, userId) in orderMap)
+        lock (_lock)
         {
-            if (OrderViewers.TryGetValue(orderId, out var viewers))
-            {
-                viewers.TryRemove(userId, out _);
-                if (viewers.IsEmpty) OrderViewers.TryRemove(orderId, out _);
-            }
-            affected.Add((orderId, userId));
+            return _connections.Remove(connectionId, out var orders)
+                ? orders.Select(o => (o.Key, o.Value)).ToList()
+                : [];
         }
-        return affected;
+    }
+
+    public bool HasJoined(int orderId, string connectionId)
+    {
+        lock (_lock)
+            return _connections.TryGetValue(connectionId, out var orders) && orders.ContainsKey(orderId);
     }
 
     public bool IsViewing(int orderId, string userId)
-        => OrderViewers.TryGetValue(orderId, out var viewers) && viewers.ContainsKey(userId);
+    {
+        lock (_lock)
+            return _connections.Values.Any(o => o.TryGetValue(orderId, out var viewer) && viewer == userId);
+    }
 }

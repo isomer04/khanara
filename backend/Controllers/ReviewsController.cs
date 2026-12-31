@@ -20,6 +20,7 @@ public class ReviewsController(IUnitOfWork uow) : BaseApiController
         var order = await uow.OrderRepository.GetOrderByIdAsync(dto.OrderId);
         if (order == null) return NotFound("Order not found");
         if (order.EaterUserId != callerId) return Forbid();
+        if (order.CookProfile?.AppUserId == callerId) return BadRequest("You cannot review your own kitchen");
         if (order.Status != OrderStatus.Delivered)
             return BadRequest("You can only review a delivered order");
 

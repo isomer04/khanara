@@ -96,11 +96,19 @@ public class DishesController(IUnitOfWork uow, IPhotoService photoService) : Bas
         var cookProfile = await uow.CookRepository.GetCookProfileByUserIdAsync(userId);
         if (cookProfile == null || dish.CookProfileId != cookProfile.Id) return Forbid();
 
-        foreach (var photo in dish.Photos.Where(p => p.PublicId != null))
-            await photoService.DeletePhotoAsync(photo.PublicId!);
+        // Order history keeps pointing at the dish, so it can only be hidden from now on
+        if (await uow.DishRepository.HasOrdersAsync(id))
+            return BadRequest("This dish has orders, so it can't be deleted. Edit it and turn off \"Available for ordering\" instead.");
 
+        var photoIds = dish.Photos.Where(p => p.PublicId != null).Select(p => p.PublicId!).ToList();
+
+        await uow.DishRepository.RemoveFromCartsAsync(id);
         uow.DishRepository.DeleteDish(dish);
         if (!await uow.Complete()) return BadRequest("Failed to delete dish");
+
+        // Only after the delete is committed, so a failed delete never loses the photos
+        foreach (var publicId in photoIds)
+            await photoService.DeletePhotoAsync(publicId);
 
         return NoContent();
     }

@@ -18,11 +18,10 @@ public class DishRepository(AppDbContext context) : IDishRepository
 
     public async Task<PaginatedResult<DishDto>> GetDishesAsync(DishParams dishParams)
     {
-        var query = context.Dishes
+        IQueryable<Dish> query = context.Dishes
             .Include(d => d.Photos)
             .Include(d => d.CookProfile)
-            .Where(d => d.IsAvailable)
-            .AsQueryable();
+            .Where(d => d.IsAvailable);
 
         if (dishParams.Cuisine.HasValue)
             query = query.Where(d => d.CuisineTag == dishParams.Cuisine.Value);
@@ -33,7 +32,8 @@ public class DishRepository(AppDbContext context) : IDishRepository
         if (!string.IsNullOrWhiteSpace(dishParams.Zip))
             query = query.Where(d => d.CookProfile.ServiceZipCodes.Contains(dishParams.Zip));
 
-        var projected = query.Select(d => new DishDto
+        // Paging needs a fixed order; without one PostgreSQL may repeat or skip rows between pages
+        var projected = query.OrderBy(d => d.Id).Select(d => new DishDto
         {
             Id = d.Id,
             CookProfileId = d.CookProfileId,
@@ -60,6 +60,12 @@ public class DishRepository(AppDbContext context) : IDishRepository
     public void AddDish(Dish dish) => context.Dishes.Add(dish);
 
     public void Update(Dish dish) => context.Entry(dish).State = EntityState.Modified;
+
+    public async Task<bool> HasOrdersAsync(int dishId)
+        => await context.OrderItems.AnyAsync(i => i.DishId == dishId);
+
+    public async Task RemoveFromCartsAsync(int dishId)
+        => context.CartItems.RemoveRange(await context.CartItems.Where(c => c.DishId == dishId).ToListAsync());
 
     public void DeleteDish(Dish dish) => context.Dishes.Remove(dish);
 

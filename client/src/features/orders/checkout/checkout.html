@@ -18,7 +18,16 @@
               <p class="text-sm text-gray-500">{{ item.price | currency }} each</p>
             </div>
             <div class="flex items-center gap-2">
+              <button type="button" class="btn btn-ghost btn-xs btn-circle" [disabled]="submitting()"
+                [attr.aria-label]="'Remove one ' + item.dishName"
+                (click)="cartService.updateQuantity(item.dishId, item.quantity - 1)">−</button>
               <span class="badge badge-ghost">× {{ item.quantity }}</span>
+              <button type="button" class="btn btn-ghost btn-xs btn-circle" [disabled]="submitting() || item.quantity >= 50"
+                [attr.aria-label]="'Add one ' + item.dishName"
+                (click)="cartService.updateQuantity(item.dishId, item.quantity + 1)">+</button>
+              <button type="button" class="btn btn-ghost btn-xs btn-circle" [disabled]="submitting()"
+                [attr.aria-label]="'Remove all ' + item.dishName"
+                (click)="cartService.removeItem(item.dishId)">✕</button>
               <span class="font-semibold w-20 text-right">{{ item.price * item.quantity | currency }}</span>
             </div>
           </div>

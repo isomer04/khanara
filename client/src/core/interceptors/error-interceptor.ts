@@ -36,6 +36,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           case 404:
             router.navigateByUrl('/not-found')
             break;
+          case 409:
+            toast.error(typeof error.error === 'string' && error.error
+              ? error.error : 'This was changed by someone else. Please refresh and try again.');
+            break;
           case 429:
             toast.error('Too many attempts. Please wait a minute and try again.');
             break;

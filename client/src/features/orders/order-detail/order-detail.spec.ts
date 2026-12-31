@@ -501,7 +501,7 @@ describe('OrderDetail', () => {
   describe('permissions', () => {
     it('should identify cook users correctly', () => {
       Object.defineProperty(mockAccountService, 'currentUser', {
-        get: () => signal(buildUser({ roles: ['Cook'] })),
+        get: () => signal(buildUser({ id: 'the-cook', roles: ['Cook'] })),
         configurable: true,
       });
 
@@ -832,5 +832,14 @@ describe('OrderDetail', () => {
 
       expect(mockOrderHubService.leaveOrder).toHaveBeenCalledWith(1);
     });
+  });
+
+  it('treats a cook who placed the order as the customer', () => {
+    Object.defineProperty(mockAccountService, 'currentUser', {
+      get: () => signal(buildUser({ id: 'cook-as-eater', roles: ['Cook'] })),
+      configurable: true,
+    });
+    component.order.set(buildOrder({ eaterUserId: 'cook-as-eater' }));
+    expect(component.isCook).toBe(false);
   });
 });

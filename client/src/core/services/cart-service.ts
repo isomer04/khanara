@@ -94,6 +94,18 @@ export class CartService {
     );
   }
 
+  /** Applies the menu's current prices. Returns true if any price in the cart changed. */
+  updatePrices(dishes: { id: number; price: number }[]): boolean {
+    const prices = new Map(dishes.map(d => [d.id, d.price]));
+    const changed = this._items().some(i => (prices.get(i.dishId) ?? i.price) !== i.price);
+    if (changed) {
+      this._items.update(items =>
+        items.map(i => ({ ...i, price: prices.get(i.dishId) ?? i.price }))
+      );
+    }
+    return changed;
+  }
+
   clear() {
     this._items.set([]);
     this._cookProfileId.set(null);

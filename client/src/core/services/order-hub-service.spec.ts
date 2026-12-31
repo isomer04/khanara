@@ -1,29 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { HubConnectionState } from '@microsoft/signalr';
+import { HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
 import { vi } from 'vitest';
 
 import { OrderHubService } from './order-hub-service';
 import { AccountService } from './account-service';
 
-const { build } = vi.hoisted(() => ({ build: vi.fn() }));
-
-vi.mock('@microsoft/signalr', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@microsoft/signalr')>()),
-  HubConnectionBuilder: class {
-    withUrl() {
-      return this;
-    }
-    withAutomaticReconnect() {
-      return this;
-    }
-    configureLogging() {
-      return this;
-    }
-    build() {
-      return build();
-    }
-  },
-}));
+const build = vi.fn();
 
 // A connection whose start() stays pending until the test calls finishStart().
 function fakeConnection() {
@@ -64,6 +46,9 @@ describe('OrderHubService', () => {
 
   beforeEach(() => {
     build.mockReset();
+    // Spy on the real class: replacing the whole package with vi.mock was applied only
+    // in some full-suite runs, which made this file fail at random.
+    vi.spyOn(HubConnectionBuilder.prototype, 'build').mockImplementation(() => build());
     currentUser = { token: 'token' };
     TestBed.configureTestingModule({
       providers: [{ provide: AccountService, useValue: { currentUser: () => currentUser } }],

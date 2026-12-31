@@ -57,12 +57,12 @@
             <input
               id="photo-upload"
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               class="hidden"
               (change)="onFileSelected($event)"
               [disabled]="uploadingPhoto()"
             />
-            <p class="text-xs text-base-content/40">JPG, PNG or WebP · Max 10 MB</p>
+            <p class="text-xs text-base-content/40">JPG, PNG or WebP · Max 5 MB</p>
           </div>
         </div>
       </div>

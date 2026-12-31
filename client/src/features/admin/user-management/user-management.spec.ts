@@ -15,11 +15,11 @@ describe('UserManagement', () => {
   beforeEach(async () => {
     mockAdminService = {
       getUserWithRoles: vi.fn().mockReturnValue(of([
-        buildUser({ id: 1, email: 'user1@test.com', roles: ['Member'] }),
-        buildUser({ id: 2, email: 'user2@test.com', roles: ['Member', 'Moderator'] }),
-        buildUser({ id: 3, email: 'admin@test.com', roles: ['Admin', 'Member'] }),
+        buildUser({ id: 1, email: 'user1@test.com', roles: ['Eater'] }),
+        buildUser({ id: 2, email: 'user2@test.com', roles: ['Eater', 'Moderator'] }),
+        buildUser({ id: 3, email: 'admin@test.com', roles: ['Admin', 'Eater'] }),
       ])),
-      updateUserRoles: vi.fn().mockReturnValue(of(['Member', 'Admin'])),
+      updateUserRoles: vi.fn().mockReturnValue(of(['Eater', 'Admin'])),
     };
 
     await TestBed.configureTestingModule({
@@ -61,9 +61,9 @@ describe('UserManagement', () => {
       const compiled = fixture.nativeElement;
       const rows = compiled.querySelectorAll('tbody tr');
       
-      expect(rows[0].textContent).toContain('Member');
-      expect(rows[1].textContent).toContain('Member,Moderator');
-      expect(rows[2].textContent).toContain('Admin,Member');
+      expect(rows[0].textContent).toContain('Eater');
+      expect(rows[1].textContent).toContain('Eater,Moderator');
+      expect(rows[2].textContent).toContain('Admin,Eater');
     });
 
     it('should display edit roles button for each user', () => {
@@ -103,11 +103,11 @@ describe('UserManagement', () => {
       
       component.openRolesModal(user);
       
-      expect(component.selectedUser).toBe(user);
+      expect(component.selectedUser).toEqual(user);
     });
 
     it('should display all available roles', () => {
-      expect(component.availableRoles).toEqual(['Member', 'Moderator', 'Admin']);
+      expect(component.availableRoles).toEqual(['Eater', 'Moderator', 'Admin']);
     });
   });
 
@@ -128,12 +128,12 @@ describe('UserManagement', () => {
     });
 
     it('should remove role when checkbox is unchecked', () => {
-      component.selectedUser!.roles = ['Member', 'Moderator'];
+      component.selectedUser!.roles = ['Eater', 'Moderator'];
       const event = { target: { checked: false } } as any;
       
-      component.toggleRole(event, 'Member');
+      component.toggleRole(event, 'Eater');
       
-      expect(component.selectedUser!.roles).not.toContain('Member');
+      expect(component.selectedUser!.roles).not.toContain('Eater');
       expect(component.selectedUser!.roles).toEqual(['Moderator']);
     });
 
@@ -158,13 +158,13 @@ describe('UserManagement', () => {
     });
 
     it('should call adminService.updateUserRoles with correct parameters', () => {
-      component.selectedUser!.roles = ['Member', 'Admin'];
+      component.selectedUser!.roles = ['Eater', 'Admin'];
       
       component.updateRoles();
       
       expect(mockAdminService.updateUserRoles).toHaveBeenCalledWith(
         component.selectedUser!.id,
-        ['Member', 'Admin']
+        ['Eater', 'Admin']
       );
     });
 
@@ -172,13 +172,13 @@ describe('UserManagement', () => {
       // Clone the user to avoid mutating the same object
       const userFromList = component.users().find(u => u.id === component.selectedUser!.id);
       component.selectedUser = JSON.parse(JSON.stringify(userFromList));
-      component.selectedUser!.roles = ['Member', 'Admin'];
+      component.selectedUser!.roles = ['Eater', 'Admin'];
       
       component.updateRoles();
       await fixture.whenStable();
       
       const updatedUser = component.users().find(u => u.id === component.selectedUser!.id);
-      expect(updatedUser!.roles).toEqual(['Member', 'Admin']);
+      expect(updatedUser!.roles).toEqual(['Eater', 'Admin']);
     });
 
     it('should close modal after successful update', async () => {
@@ -206,5 +206,12 @@ describe('UserManagement', () => {
       expect(() => component.updateRoles()).not.toThrow();
       expect(mockAdminService.updateUserRoles).not.toHaveBeenCalled();
     });
+  });
+
+  it('leaves the table unchanged when the dialog is closed without saving', () => {
+    component.rolesModal = { nativeElement: { showModal: vi.fn(), close: vi.fn() } } as any;
+    component.openRolesModal(component.users()[0]);
+    component.toggleRole({ target: { checked: true } } as any, 'Admin');
+    expect(component.users()[0].roles).toEqual(['Eater']);
   });
 });

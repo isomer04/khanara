@@ -128,4 +128,20 @@ describe('AccountService', () => {
     expect(req.request.withCredentials).toBe(true);
     req.flush(makeUser());
   });
+
+  it.each([[503, 0], [401, 1]])('background refresh failing with %i sends %i logout requests', (status, logouts) => {
+    vi.useFakeTimers();
+    try {
+      service.currentUser.set(makeUser());
+      service.startTokenRefreshInterval();
+      vi.advanceTimersByTime(5 * 60 * 1000);
+      http.expectOne(base + 'account/refresh-token').flush(null, { status, statusText: 'x' });
+      const requests = http.match(base + 'account/logout');
+      expect(requests.length).toBe(logouts);
+      requests.forEach((r) => r.flush({}));
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
 });

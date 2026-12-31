@@ -46,7 +46,8 @@ export class OrderDetail implements OnInit, OnDestroy {
   }
 
   get isCook() {
-    return this.accountService.currentUser()?.roles.includes('Cook') ?? false;
+    // Only the customer and the cook can open an order, and a cook can also be a customer
+    return !this.isEater && (this.accountService.currentUser()?.roles.includes('Cook') ?? false);
   }
 
   get isEater() {

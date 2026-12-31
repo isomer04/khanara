@@ -324,4 +324,19 @@ describe('OrderList', () => {
       expect(fixture.componentInstance.isCook).toBe(true);
     });
   });
+
+  it('can page to orders beyond the first ten', async () => {
+    const { fixture, mockOrderService } = await setupTest([buildOrder({ id: 1 })]);
+    mockOrderService.getEaterOrders.mockReturnValue(of({
+      items: [buildOrder({ id: 1 })],
+      metadata: { currentPage: 1, pageSize: 10, totalCount: 25, totalPages: 3 },
+    }));
+    fixture.componentInstance.loadOrders();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const buttons = fixture.nativeElement.querySelectorAll('app-paginator button');
+    expect(buttons.length).toBe(2);
+    buttons[1].click();
+    expect(mockOrderService.getEaterOrders).toHaveBeenLastCalledWith(2, 10);
+  });
 });
